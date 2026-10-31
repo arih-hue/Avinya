@@ -19,7 +19,7 @@ const smooth = (a, b, x) => {
 const plates = [
   {
     id: "day1",
-    src: "Screenshot 2026-10-31 182624.png",
+    src: "art-source/Screenshot 2026-10-31 182624.png",
     crop: { left: 18, top: 88, width: 1220, height: 539 },
     // cliff edge, left rocks + figure
     region: (x, y) =>
@@ -31,7 +31,7 @@ const plates = [
   },
   {
     id: "day2",
-    src: "Screenshot 2026-10-31 182617.png",
+    src: "art-source/Screenshot 2026-10-31 182617.png",
     crop: { left: 14, top: 48, width: 1240, height: 696 },
     // palms left + right, foliage along the bottom
     region: (x, y) =>
@@ -44,7 +44,7 @@ const plates = [
   },
   {
     id: "day3",
-    src: "Screenshot 2026-10-31 182636.png",
+    src: "art-source/Screenshot 2026-10-31 182636.png",
     crop: { left: 8, top: 52, width: 1236, height: 528 },
     // palm top-left, dock + posts + lantern bottom-left
     region: (x, y) =>

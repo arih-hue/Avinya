@@ -1,10 +1,9 @@
-import Papa from "papaparse";
-import { z } from "zod";
+import { parseCsv } from "@/lib/csv";
 import type { EventDay, FestEvent } from "@/types/event";
 
 /**
- * The sheet's real column names are unknown until it is shared, so headers are
- * matched by normalised synonyms. Unmatched columns are ignored, never guessed.
+ * Optional adapter for a published Google Sheet. Headers are matched by
+ * normalised synonyms; unmatched columns are ignored, never guessed.
  */
 const SYNONYMS: Record<keyof Omit<FestEvent, "id" | "placeholder">, string[]> = {
   name: ["name", "event", "eventname", "title", "eventtitle"],
@@ -14,6 +13,8 @@ const SYNONYMS: Record<keyof Omit<FestEvent, "id" | "placeholder">, string[]> = 
   time: ["time", "timing", "starttime", "slot"],
   category: ["category", "type", "domain", "genre", "eventtype", "track"],
   venue: ["venue", "location", "place", "hall"],
+  clubs: ["club", "clubs", "organiser", "organizer", "organisedby", "organizedby"],
+  posterUrl: ["poster", "posterurl", "posterlink", "image", "imageurl", "banner", "flyer", "thumbnail"],
   registrationUrl: [
     "registration",
     "registrationlink",
@@ -44,22 +45,32 @@ function resolveDay(dayCell?: string, dateCell?: string): EventDay | null {
   return null;
 }
 
-const urlSchema = z.url();
+const isUrl = (s: string) => {
+  try {
+    const u = new URL(s);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+/** Drive "share" links are web pages, not images; this form loads directly in an <img>. */
+function toImageUrl(raw: string): string | undefined {
+  if (!isUrl(raw)) return undefined;
+  const id = raw.match(/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1] ?? raw.match(/[?&]id=([\w-]+)/)?.[1];
+  return id && raw.includes("drive.google.com") ? `https://lh3.googleusercontent.com/d/${id}` : raw;
+}
 
 export function parseEventsCsv(csv: string): FestEvent[] {
-  const { data } = Papa.parse<Record<string, string>>(csv, {
-    header: true,
-    skipEmptyLines: "greedy",
-  });
-
   const events: FestEvent[] = [];
-  data.forEach((row, i) => {
+  parseCsv(csv).forEach((row, i) => {
     const name = pick(row, SYNONYMS.name);
     const date = pick(row, SYNONYMS.date);
     const day = resolveDay(pick(row, SYNONYMS.day), date);
     if (!name || !day) return; // never fabricate: rows without a name or day are skipped
 
     const link = pick(row, SYNONYMS.registrationUrl);
+    const poster = pick(row, SYNONYMS.posterUrl);
     events.push({
       id: `${day}-${i}-${norm(name).slice(0, 24)}`,
       name,
@@ -69,7 +80,12 @@ export function parseEventsCsv(csv: string): FestEvent[] {
       time: pick(row, SYNONYMS.time),
       category: pick(row, SYNONYMS.category),
       venue: pick(row, SYNONYMS.venue),
-      registrationUrl: link && urlSchema.safeParse(link).success ? link : undefined,
+      clubs: pick(row, SYNONYMS.clubs)
+        ?.split(/[,/]/)
+        .map((c) => c.trim())
+        .filter(Boolean),
+      registrationUrl: link && isUrl(link) ? link : undefined,
+      posterUrl: poster ? toImageUrl(poster) : undefined,
     });
   });
   return events;

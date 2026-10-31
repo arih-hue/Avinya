@@ -1,26 +1,395 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ink: #05030a;
+  --bone: #f3ead9;
+  --ember: #ff7d45;
+  --sand: #f0a050;
+  --neon: #ff3c8e;
+  --lantern: #ffb43b;
+  --void: #05060f;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: var(--ink);
+  --color-bone: var(--bone);
+  --color-ember: var(--ember);
+  --color-sand: var(--sand);
+  --color-neon: var(--neon);
+  --color-lantern: var(--lantern);
+  --color-void: var(--void);
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-wide: var(--font-syne), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--ink);
+  color: var(--bone);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  background: transparent;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--ember);
+  color: var(--ink);
+}
+
+/* type helpers */
+.fr-sharp {
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+}
+.fr-soft {
+  font-variation-settings: "SOFT" 100, "WONK" 1;
+}
+.label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+/* for text inside per-character masks: a filter on the parent is never clipped by the char boxes */
+.shade {
+  filter: drop-shadow(0 2px 22px rgb(0 0 0 / 0.5));
+}
+.legible {
+  text-shadow: 0 2px 28px rgb(0 0 0 / 0.55), 0 0 2px rgb(0 0 0 / 0.35);
+}
+
+/* custom cursor, desktop fine-pointer only */
+@media (hover: hover) and (pointer: fine) {
+  html.has-cursor,
+  html.has-cursor a,
+  html.has-cursor button {
+    cursor: none;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ───────────────────────── per-character text ─────────────────────────
+   Markup comes from <SplitChars>. Each char carries --i (its index) and --n
+   (total); an ancestor supplies --in (0→1). With no --in set (static layouts,
+   no JS) everything resolves to its final, visible state. */
+.split-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.ch-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding: 0 0.04em 0.08em;
+  margin: 0 -0.04em -0.08em;
+}
+.ch-char {
+  display: inline-block;
+  transform: translateY(calc((1 - clamp(0, calc((var(--in, 1) - var(--i, 0) / var(--n, 1) * 0.45) / 0.55), 1)) * 118%));
+}
+
+/* pinned voyage chapters: --in / --out come from the frame loop */
+.ch-root {
+  opacity: calc(clamp(0, calc(var(--in, 1) * 30), 1) * (1 - var(--out, 0)));
+  transform: translateY(calc(var(--out, 0) * -5%));
+}
+.ch-numeral {
+  opacity: calc(clamp(0, calc(var(--in, 1) * 3), 1) * 0.5);
+  transform: translateY(calc((1 - clamp(0, calc(var(--in, 1) * 1.4), 1)) * 30px))
+    scale(calc(1.18 - 0.18 * clamp(0, calc(var(--in, 1) * 1.4), 1)));
+}
+.ch-fade {
+  --p: clamp(0, calc((var(--in, 1) - 0.3 - var(--d, 0) * 0.12) / 0.4), 1);
+  opacity: var(--p);
+  transform: translateY(calc((1 - var(--p)) * 26px));
+}
+
+/* ───────────────────────────── hero entrance ───────────────────────────── */
+.hc,
+.hero-fade {
+  animation-fill-mode: both;
+  animation-play-state: paused;
+}
+.hero-ready .hc,
+.hero-ready .hero-fade {
+  animation-play-state: running;
+}
+.hc {
+  display: inline-block;
+  animation: char-rise 1.6s cubic-bezier(0.16, 1, 0.3, 1) calc(0.8s + var(--i, 0) * 0.08s);
+}
+.hero-fade {
+  animation: fade-up 1.4s cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 1.7s);
+}
+.hero-tag {
+  animation: tag-in 2.2s cubic-bezier(0.16, 1, 0.3, 1) 2s both paused;
+}
+.hero-ready .hero-tag {
+  animation-play-state: running;
+}
+.nav-in {
+  animation: fade-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) 2.6s both;
+}
+.hero-scroll {
+  opacity: calc(1 - var(--hp, 0) * 1.3);
+  transform: translateY(calc(var(--hp, 0) * -16%));
+}
+@keyframes char-rise {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tag-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.9em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.5em;
+  }
+}
+@keyframes scroll-cue {
+  from {
+    transform: translateY(-20px);
+  }
+  to {
+    transform: translateY(56px);
+  }
+}
+
+/* ─────────────────────────── reveal on scroll ─────────────────────────── */
+.reveal {
+  opacity: 0;
+  transform: translateY(40px);
+  transition: opacity 1s ease, transform 1s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--rd, 0) * 120ms);
+}
+.reveal[data-in="true"],
+[data-in="true"] .reveal {
+  opacity: 1;
+  transform: none;
+}
+.marquee {
+  transform: translateX(calc(var(--mq, 0) * -50%));
+}
+.rv-char {
+  display: inline-block;
+  transform: translateY(118%);
+  transition: transform 1s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 30ms);
+}
+[data-in="true"] .rv-char {
+  transform: none;
+}
+
+/* ───────────────────────────── scene actors ───────────────────────────── */
+.boat-bob {
+  transform-origin: 50% 96%;
+  animation: bob 5.5s ease-in-out infinite;
+}
+.boat-ripple {
+  animation: ripple 4.4s linear infinite;
+}
+.astro-float {
+  animation: astro-float 9s ease-in-out infinite;
+}
+.space-spin {
+  transform-origin: 50% 50%;
+  animation: station-sway 18s ease-in-out infinite;
+}
+.space-craft {
+  animation: craft-cross 26s linear infinite;
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.2deg);
+  }
+}
+@keyframes ripple {
+  from {
+    transform: scale(0.55);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+@keyframes astro-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-9deg);
+  }
+  50% {
+    transform: translateY(-16px) rotate(8deg);
+  }
+}
+@keyframes station-sway {
+  0%,
+  100% {
+    transform: rotate(-6deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(6deg) scaleX(0.88);
+  }
+}
+@keyframes craft-cross {
+  from {
+    transform: translate(-25vw, 0) rotate(2deg);
+  }
+  50% {
+    transform: translate(50vw, -18px) rotate(-2deg);
+  }
+  to {
+    transform: translate(125vw, 6px) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hc,
+  .hero-fade,
+  .hero-tag,
+  .reveal,
+  .rv-char {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .boat-bob,
+  .boat-ripple,
+  .astro-float,
+  .space-spin,
+  .space-craft {
+    animation: none !important;
+  }
+}
+
+/* About: words light up with --ab (0→1) from the frame loop; defaults to fully lit */
+.ab-word {
+  opacity: calc(0.12 + 0.88 * clamp(0, calc(var(--ab, 1) * (var(--n, 1) + 4) - var(--i, 0)), 1));
+}
+
+/* ───────────────────────────── event posters ───────────────────────────── */
+.poster-lift {
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.poster-card:hover .poster-lift,
+.poster-card:focus-visible .poster-lift {
+  transform: translate3d(0, -14px, 46px);
+}
+.poster-frame {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--acc) calc(25% + 45% * var(--pop, 0)), transparent),
+    0 30px 60px -20px rgb(0 0 0 / 0.8),
+    0 0 calc(44px * var(--pop, 0)) color-mix(in srgb, var(--acc) 32%, transparent);
+  transition: box-shadow 0.35s;
+}
+.poster-card:hover .poster-frame,
+.poster-card:focus-visible .poster-frame {
+  box-shadow:
+    0 0 0 1.5px var(--acc),
+    0 40px 70px -20px rgb(0 0 0 / 0.9),
+    0 0 56px color-mix(in srgb, var(--acc) 45%, transparent);
+}
+.poster-img {
+  transform: scale(var(--zoom, 1.05));
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.poster-card:hover .poster-img,
+.poster-card:focus-visible .poster-img {
+  transform: scale(calc(var(--zoom, 1.05) + 0.1));
+}
+.poster-veil {
+  opacity: var(--dim, 0);
+  transition: opacity 0.45s;
+}
+.poster-card:hover .poster-veil {
+  opacity: calc(var(--dim, 0) * 0.3);
+}
+.poster-sheen {
+  transform: translateX(-60%);
+  opacity: 0;
+  transition:
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.9s;
+}
+.poster-card:hover .poster-sheen {
+  transform: translateX(60%);
+  opacity: 1;
+}
+.poster-text {
+  opacity: calc(1 - var(--dim, 0) * 0.55);
+  transform: translateZ(28px);
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.poster-card:hover .poster-text,
+.poster-card:focus-visible .poster-text {
+  transform: translateZ(72px);
+}
+.swap-in {
+  animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ──────────────────────────────── dialog ──────────────────────────────── */
+.modal-backdrop {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s linear 0.25s;
+}
+.modal-backdrop[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s;
+}
+.modal-panel {
+  transform: translateY(40px);
+  clip-path: inset(0 0 100% 0);
+  transition:
+    transform 0.2s ease-in,
+    clip-path 0.2s ease-in;
+}
+.modal-backdrop[data-open="true"] .modal-panel {
+  transform: none;
+  clip-path: inset(0 0 0 0);
+  transition:
+    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    clip-path 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }

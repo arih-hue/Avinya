@@ -1,21 +1,23 @@
 import { cacheLife } from "next/cache";
+import { events as localEvents } from "@/data/events";
 import { placeholderEvents } from "@/data/events.placeholder";
 import { parseEventsCsv } from "@/lib/events-parse";
 import type { EventsPayload } from "@/types/event";
 
-const SHEET_ID = "1Ec-Vm9DbWcCjeOmwJKrl1F3z8XUxdcYeP-pJ4pE50fg";
-const DEFAULT_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv`;
-
 /**
- * Source of truth is the Google Sheet. Falls back to clearly-flagged
- * placeholders when it cannot be read (private sheet, offline build, empty).
+ * The organiser-supplied list in `src/data/events.ts` is the source of truth.
+ * Setting EVENTS_SHEET_CSV_URL (a CSV export of a shared sheet) overrides it;
+ * if that fetch fails the local list is used, never invented data.
  */
 export async function getEvents(): Promise<EventsPayload> {
   "use cache";
   cacheLife("minutes");
 
+  const url = process.env.EVENTS_SHEET_CSV_URL;
+  if (!url) return { events: localEvents, source: "local" };
+
   try {
-    const res = await fetch(process.env.EVENTS_SHEET_CSV_URL ?? DEFAULT_URL, {
+    const res = await fetch(url, {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error(`sheet responded ${res.status}`);
@@ -25,7 +27,7 @@ export async function getEvents(): Promise<EventsPayload> {
     if (events.length === 0) throw new Error("no usable rows");
     return { events, source: "sheet" };
   } catch (err) {
-    console.warn(`[events] using placeholders: ${(err as Error).message}`);
-    return { events: placeholderEvents, source: "placeholder" };
+    console.warn(`[events] sheet unavailable, using local list: ${(err as Error).message}`);
+    return localEvents.length ? { events: localEvents, source: "local" } : { events: placeholderEvents, source: "placeholder" };
   }
 }

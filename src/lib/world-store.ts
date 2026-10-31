@@ -24,6 +24,14 @@ export const world = {
   p3PanX: 0,
   p3PanY: 0,
 
+  // DOM foreground silhouettes (opacity + horizontal sweep in %)
+  fg1Op: 0,
+  fg1X: 0,
+  fg2Op: 0,
+  fg2X: 0,
+  fg3Op: 0,
+  fg3X: 0,
+
   // atmosphere
   dust: 0,
   neon: 0,
@@ -38,9 +46,9 @@ export const world = {
 
   // boat
   boatX: 0,
-  boatY: 0,
+  boatY: -1.5,
   boatYaw: 0,
-  boatScale: 1,
+  boatScale: 0.62,
   boatRise: 0,
   boatVisible: 1,
 
