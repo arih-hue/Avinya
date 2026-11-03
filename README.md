@@ -89,3 +89,7 @@ src/
   data/                events (+ placeholders used only if the list is empty)
   hooks/ lib/ types/
 ```
+
+## Credits
+
+- Earth day, night and cloud maps: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery. Normal and ocean masks from the three.js examples. Rebuild the web textures with `node scripts/prepare-earth.mjs` (sources go in `art-source/earth/`).

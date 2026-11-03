@@ -57,6 +57,7 @@ function Scene({ tier, msaa }: { tier: Tier; msaa: number }) {
     });
     w.rotation.x = -Math.PI / 2;
     w.material.uniforms.size.value = 2.2;
+    w.material.transparent = true;
     return w;
     // the mirror size is fixed at creation; tier changes only touch the cheaper knobs
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,7 +188,9 @@ function Scene({ tier, msaa }: { tier: Tier; msaa: number }) {
     wu.waterColor.value.copy(mood.water);
     water.position.x = Math.round(camera.position.x / 50) * 50;
     water.position.z = Math.round(camera.position.z / 50) * 50;
-    water.visible = camera.position.y < 160;
+    // the sea thins away as we climb, long before the planet eases in above it
+    wu.alpha.value = 1 - THREE.MathUtils.smoothstep(camera.position.y, 70, 165);
+    water.visible = wu.alpha.value > 0.002;
 
     target.position.copy(goal.boat).lerp(goal.look, 0.35).setY(0);
     sun.current.position.copy(target.position).addScaledVector(tmp.lightDir.copy(tmp.sunDir).setY(Math.max(0.35, tmp.sunDir.y)).normalize(), 160);

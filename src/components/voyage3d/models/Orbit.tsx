@@ -1,79 +1,181 @@
 "use client";
 
-import { useAnimations, useGLTF } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useAnimations, useGLTF, useTexture } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { voyage } from "../store";
 import { glow } from "./kit";
 
-/** Hack2Future: high orbit. A living planet below, a station, and an astronaut adrift. */
+/** Hack2Future: high orbit. The Earth below, a station, and an astronaut adrift. */
 
-const NOISE = /* glsl */ `
-  float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
-    return mix(mix(mix(h3(i), h3(i+vec3(1,0,0)), f.x), mix(h3(i+vec3(0,1,0)), h3(i+vec3(1,1,0)), f.x), f.y),
-               mix(mix(h3(i+vec3(0,0,1)), h3(i+vec3(1,0,1)), f.x), mix(h3(i+vec3(0,1,1)), h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
-  float fbm3(vec3 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * n3(p); p *= 2.07; a *= 0.5; } return v; }
-`;
+/** Lights most of the face we see, leaving a terminator for the city lights. */
+const SUN = new THREE.Vector3(1, 0.3, 0.4).normalize();
+const RADIUS = 130;
+const ATMO = 1.045;
 
-function planetMaterial() {
+type EarthMaps = Record<"day" | "night" | "clouds" | "normal" | "ocean", THREE.Texture>;
+
+/** Day map, night lights, drifting clouds with their shadows, ocean glint and limb haze. */
+function earthMaterial(maps: EarthMaps) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSun: { value: new THREE.Vector3(1, 0.3, 0.4).normalize() }, uTime: { value: 0 } },
+    transparent: true,
+    uniforms: {
+      uDay: { value: maps.day },
+      uNight: { value: maps.night },
+      uClouds: { value: maps.clouds },
+      uNormal: { value: maps.normal },
+      uOcean: { value: maps.ocean },
+      uSun: { value: SUN.clone() },
+      uTime: { value: 0 },
+      uFade: { value: 0 },
+    },
     vertexShader: /* glsl */ `
-      varying vec3 vN; varying vec3 vP; varying vec3 vW;
-      void main(){ vP = position; vN = normalize(mat3(modelMatrix) * normal); vW = (modelMatrix * vec4(position,1.0)).xyz;
+      varying vec2 vUv; varying vec3 vN; varying vec3 vE; varying vec3 vNo; varying vec3 vW;
+      void main(){
+        vUv = uv;
+        // tangent frame of the sphere's uv layout: u runs east, v runs north
+        vec3 p = normalize(position);
+        vec3 east = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-5, 0.0, 0.0));
+        mat3 m = mat3(modelMatrix);
+        vN = normalize(m * normal); vE = normalize(m * east); vNo = normalize(m * cross(p, east));
+        vW = (modelMatrix * vec4(position,1.0)).xyz;
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uSun; uniform float uTime;
-      varying vec3 vN; varying vec3 vP; varying vec3 vW;
-      ${NOISE}
+      uniform sampler2D uDay, uNight, uClouds, uNormal, uOcean;
+      uniform vec3 uSun; uniform float uTime, uFade;
+      varying vec2 vUv; varying vec3 vN; varying vec3 vE; varying vec3 vNo; varying vec3 vW;
       void main(){
-        vec3 p = normalize(vP);
-        float land = fbm3(p * 2.4 + 3.0);
-        float isLand = smoothstep(0.52, 0.56, land);
-        vec3 ocean = mix(vec3(0.02, 0.07, 0.2), vec3(0.04, 0.2, 0.38), smoothstep(0.3, 0.52, land));
-        vec3 ground = mix(vec3(0.16, 0.3, 0.14), vec3(0.45, 0.36, 0.22), smoothstep(0.56, 0.75, land));
-        ground = mix(ground, vec3(0.9), smoothstep(0.82, 0.95, abs(p.y)));
-        vec3 col = mix(ocean, ground, isLand);
-        float clouds = smoothstep(0.56, 0.8, fbm3(p * 7.0 + vec3(uTime * 0.01, 0.0, 0.0)));
-        col = mix(col, vec3(1.0), clouds * 0.85);
-        vec3 n = normalize(vN);
-        float diff = dot(n, uSun);
-        float day = smoothstep(-0.12, 0.25, diff);
-        vec3 lit = col * (0.04 + 1.25 * max(diff, 0.0));
-        // city lights on the night side, warm, along the coasts
-        float cities = step(0.82, n3(p * 90.0)) * isLand * (1.0 - clouds) * smoothstep(0.6, 0.53, land + 0.02);
-        lit += vec3(1.0, 0.62, 0.3) * cities * (1.0 - day) * 1.6;
-        // ocean glint
+        vec3 eastW = normalize(vE), northW = normalize(vNo);
+        vec3 n0 = normalize(vN);
+        vec3 tn = texture2D(uNormal, vUv).xyz * 2.0 - 1.0;
+        vec3 n = normalize(n0 + (eastW * tn.x + northW * tn.y) * 0.45);
         vec3 v = normalize(cameraPosition - vW);
-        float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 60.0) * (1.0 - isLand) * (1.0 - clouds);
-        lit += vec3(1.0, 0.9, 0.75) * spec * 0.8;
-        gl_FragColor = vec4(lit, 1.0);
+
+        float ndl0 = dot(n0, uSun);
+        float day = smoothstep(-0.18, 0.22, ndl0);
+
+        vec2 cuv = vUv + vec2(uTime * 0.0009, 0.0);
+        float cloud = texture2D(uClouds, cuv).r;
+        // cloud shadows fall a little away from the sun
+        vec2 away = vec2(dot(uSun, eastW), dot(uSun, northW)) * 0.0022;
+        float shade = texture2D(uClouds, cuv + vec2(away.x * 0.5, away.y)).r;
+
+        vec3 albedo = texture2D(uDay, vUv).rgb * (1.0 - shade * 0.45);
+        float ocean = texture2D(uOcean, vUv).r;
+        float diff = max(dot(n, uSun) * 0.9 + 0.1, 0.0) * smoothstep(-0.2, 0.05, ndl0);
+        vec3 col = albedo * diff * 1.7;
+
+        // sun glint off open water
+        vec3 h = normalize(uSun + v);
+        float nh = max(dot(n0, h), 0.0);
+        float glint = (pow(nh, 160.0) * 2.4 + pow(nh, 18.0) * 0.12) * ocean * (1.0 - cloud);
+        col += vec3(1.0, 0.86, 0.66) * glint * day;
+
+        // clouds, lit by the sun with a warm edge at the terminator
+        vec3 cloudLit = mix(vec3(1.0, 0.62, 0.42), vec3(1.0), smoothstep(0.0, 0.3, ndl0)) * max(ndl0 * 1.6 + 0.04, 0.0);
+        col = mix(col, cloudLit, cloud * 0.92);
+
+        // city lights where the night side is clear
+        vec3 lights = texture2D(uNight, vUv).rgb;
+        col += lights * vec3(1.0, 0.78, 0.5) * (1.0 - day) * (1.0 - cloud * 0.85) * 2.6;
+
+        // atmosphere seen edge-on: blue haze on the day limb, a thin orange band at the terminator
+        float fres = pow(1.0 - max(dot(n0, v), 0.0), 3.0);
+        float dusk = exp(-pow(ndl0 * 5.0, 2.0));
+        vec3 haze = vec3(0.32, 0.58, 1.0) * smoothstep(-0.25, 0.4, ndl0) * 1.4 + vec3(1.0, 0.45, 0.2) * dusk * 0.5;
+        col = mix(col, haze, fres * 0.75);
+
+        gl_FragColor = vec4(col, uFade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
 }
 
+/** The glow around the planet: brightest at the limb and gone by the shell's edge, so there is no hard rim. */
 function atmosphereMaterial() {
+  // how far the shell's back face turns toward us right at the planet's silhouette
+  const edge = Math.sqrt(1 - 1 / (ATMO * ATMO));
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.BackSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { uSun: { value: new THREE.Vector3(1, 0.3, 0.4).normalize() } },
+    uniforms: { uSun: { value: SUN.clone() }, uEdge: { value: edge }, uFade: { value: 0 } },
     vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW;
       void main(){ vN = normalize(mat3(modelMatrix) * normal); vW = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW,1.0); }`,
-    fragmentShader: /* glsl */ `uniform vec3 uSun; varying vec3 vN; varying vec3 vW;
+    fragmentShader: /* glsl */ `uniform vec3 uSun; uniform float uEdge, uFade; varying vec3 vN; varying vec3 vW;
       void main(){
+        vec3 n = normalize(vN);
         vec3 v = normalize(cameraPosition - vW);
-        float rim = pow(1.0 - abs(dot(normalize(vN), v)), 3.0);
-        float lit = smoothstep(-0.4, 0.6, dot(normalize(vN), uSun));
-        vec3 c = mix(vec3(0.25, 0.45, 1.0), vec3(0.55, 0.8, 1.0), lit) * rim * (0.25 + lit * 1.6);
-        gl_FragColor = vec4(c, rim);
+        float glow = pow(clamp(abs(dot(n, v)) / uEdge, 0.0, 1.0), 3.0);
+        float sun = dot(n, uSun);
+        float lit = smoothstep(-0.45, 0.5, sun);
+        float dusk = exp(-pow(sun * 4.0, 2.0));
+        vec3 c = (vec3(0.28, 0.52, 1.0) * lit * 1.5 + vec3(1.0, 0.5, 0.25) * dusk * 0.35 + vec3(0.02, 0.04, 0.12)) * glow;
+        gl_FragColor = vec4(c * uFade, 1.0);
       }`,
   });
+}
+
+const EARTH_MAPS = ["day", "night", "clouds", "normal", "ocean"] as const;
+
+function earthUrls() {
+  // 4K on desktop, 2K on phones; the normal and ocean masks only come in 2K
+  const k = window.matchMedia("(max-width: 820px), (pointer: coarse)").matches ? 2 : 4;
+  return EARTH_MAPS.map((id) => `/textures/earth/${id}-${id === "normal" || id === "ocean" ? 2 : k}k.webp`);
+}
+
+/** The planet eases in only once the camera has climbed out of the sky, so it never hangs over the sea. */
+export const earthFade = (y: number) => THREE.MathUtils.smoothstep(y, 175, 290);
+
+function Earth() {
+  const [urls] = useState(earthUrls);
+  const tex = useTexture(urls);
+  const gl = useThree((s) => s.gl);
+  const root = useRef<THREE.Group>(null!);
+  const spin = useRef<THREE.Mesh>(null!);
+  const born = useRef(-1);
+  const { earth, atmo } = useMemo(() => {
+    const aniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    tex.forEach((t, i) => {
+      t.colorSpace = i < 2 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.anisotropy = aniso;
+      t.wrapS = THREE.RepeatWrapping;
+      t.needsUpdate = true;
+    });
+    const [day, night, clouds, normal, ocean] = tex;
+    return { earth: earthMaterial({ day, night, clouds, normal, ocean }), atmo: atmosphereMaterial() };
+  }, [tex, gl]);
+  useEffect(() => () => {
+    earth.dispose();
+    atmo.dispose();
+  }, [earth, atmo]);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    if (born.current < 0) born.current = t;
+    // also ease in after the textures arrive, in case they land while the planet is already in view
+    const f = earthFade(state.camera.position.y) * THREE.MathUtils.smoothstep(t - born.current, 0, 1.2);
+    earth.uniforms.uFade.value = f;
+    earth.uniforms.uTime.value = t;
+    atmo.uniforms.uFade.value = f;
+    root.current.visible = f > 0.002;
+    // India faces the camera on arrival; the planet keeps turning, slowly
+    spin.current.rotation.y = 3.05 + t * 0.004;
+  });
+
+  return (
+    <group ref={root} position={[110, -205, -300]} rotation={[0.35, 0, 0.25]} visible={false}>
+      <mesh ref={spin} material={earth} renderOrder={1}>
+        <sphereGeometry args={[RADIUS, 160, 96]} />
+      </mesh>
+      <mesh material={atmo} scale={ATMO} renderOrder={2}>
+        <sphereGeometry args={[RADIUS, 96, 64]} />
+      </mesh>
+    </group>
+  );
 }
 
 function Station() {
@@ -162,8 +264,6 @@ function Astronaut() {
 
 export function Orbit(props: { position: THREE.Vector3 }) {
   const root = useRef<THREE.Group>(null!);
-  const planet = useMemo(planetMaterial, []);
-  const atmo = useMemo(atmosphereMaterial, []);
   // nothing up here is drawn, or even loaded, until the voyage is close
   const [near, setNear] = useState(false);
 
@@ -171,19 +271,15 @@ export function Orbit(props: { position: THREE.Vector3 }) {
     const show = state.camera.position.y > 40;
     root.current.visible = show;
     if (!near && voyage.smooth > 3.2) setNear(true);
-    planet.uniforms.uTime.value = state.clock.elapsedTime;
   });
 
   return (
     <group ref={root} position={props.position} visible={false}>
-      <group position={[110, -205, -300]} rotation={[0.35, 0, 0.25]}>
-        <mesh material={planet}>
-          <sphereGeometry args={[130, 128, 80]} />
-        </mesh>
-        <mesh material={atmo} scale={1.06}>
-          <sphereGeometry args={[130, 64, 48]} />
-        </mesh>
-      </group>
+      {near && (
+        <Suspense fallback={null}>
+          <Earth />
+        </Suspense>
+      )}
       {/* a small grey moon on the far side */}
       <mesh position={[-90, 40, -260]}>
         <sphereGeometry args={[9, 32, 24]} />

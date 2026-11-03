@@ -43,3 +43,6 @@ next-env.d.ts
 # large source assets (exported to public/models)
 *.obj
 *.zip
+
+# raw 8K earth maps (exported to public/textures/earth)
+/art-source/earth/
