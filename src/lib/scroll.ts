@@ -1,5 +1,5 @@
-import { STOPS, TOTAL } from "@/lib/chapters";
 import { addTick } from "@/lib/engine";
+import { stageY } from "@/components/voyage3d/store";
 
 let cancel: (() => void) | null = null;
 
@@ -34,7 +34,7 @@ export function scrollToY(y: number, seconds = 2) {
 
 export type Destination = "home" | "day1" | "day2" | "day3" | "space" | "events" | "register" | "footer";
 
-/** Timeline stops resolve through the live geometry of the pinned track, so they survive resizes. */
+/** Voyage stops land where the camera has fully arrived, measured from live layout. */
 export function scrollToDestination(dest: Destination) {
   if (dest === "home") return scrollToY(0, 2.4);
   if (dest === "events" || dest === "register" || dest === "footer") {
@@ -42,9 +42,6 @@ export function scrollToDestination(dest: Destination) {
     if (el) scrollToY(el.getBoundingClientRect().top + window.scrollY, 2);
     return;
   }
-  const track = document.getElementById("journey-track");
-  if (!track) return;
-  const top = track.getBoundingClientRect().top + window.scrollY;
-  const span = track.offsetHeight - window.innerHeight;
-  scrollToY(top + (span * STOPS[dest]) / TOTAL, 3);
+  const y = stageY(dest);
+  if (y !== null) scrollToY(y, 3);
 }

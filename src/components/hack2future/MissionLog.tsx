@@ -66,7 +66,7 @@ export function MissionLog() {
       aria-labelledby="mission-title"
       className="relative px-5 pb-24 pt-28 sm:px-14 sm:pb-32 sm:pt-40"
     >
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-void/70 to-void/90" />
+      <div aria-hidden className="scrim-fade-top pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-void/70 to-void/90" />
       <div className="relative mx-auto grid max-w-7xl gap-16 lg:grid-cols-[1fr_1.15fr] lg:gap-24">
         <div>
           <p className="reveal label text-[#8fd0ff]" style={rd(0)}>

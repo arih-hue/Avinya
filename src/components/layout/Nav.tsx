@@ -20,10 +20,8 @@ export function Nav() {
     let raf = 0;
     const check = () => {
       raf = 0;
-      // static (no pin) layouts scroll content under the nav straight away
-      const staticMode = document.getElementById("journey")?.dataset.mode === "static";
       const el = document.getElementById("mission-log");
-      setSolid(staticMode ? window.scrollY > 40 : !!el && el.getBoundingClientRect().top < 64);
+      setSolid(!!el && el.getBoundingClientRect().top < 64);
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(check);

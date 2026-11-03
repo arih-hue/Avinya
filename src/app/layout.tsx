@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Hanken_Grotesk, JetBrains_Mono, Syne } from "next/font/google";
-import { WorldLoader } from "@/components/scenes/world/WorldLoader";
+import { VoyageStage } from "@/components/voyage3d/VoyageStage";
 import { Cursor } from "@/components/layout/Cursor";
 import { Nav } from "@/components/layout/Nav";
 import "./globals.css";
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${fraunces.variable} ${syne.variable} ${mono.variable} ${hanken.variable} antialiased`}
     >
       <body className="min-h-dvh">
-        <WorldLoader />
+        <VoyageStage />
         <Cursor />
         <Nav />
         <main className="relative z-10">{children}</main>

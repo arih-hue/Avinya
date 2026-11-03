@@ -55,28 +55,3 @@ export const DAYS: DayChapter[] = [
     accent: "#ffb43b",
   },
 ];
-
-/**
- * Timeline map for the pinned voyage. Units are arbitrary timeline seconds;
- * the pin length is derived from the total.
- */
-export const T = {
-  cross1: [0, 1.5],
-  day1: [1.5, 3.0],
-  cross2: [3.0, 4.4],
-  day2: [4.4, 5.9],
-  cross3: [5.9, 7.3],
-  day3: [7.3, 8.8],
-  ascent: [8.8, 10.3],
-  space: [10.3, 11.8],
-} as const;
-
-export const TOTAL = T.space[1];
-
-/** Timeline position (units) the nav jumps to for each stop. */
-export const STOPS = {
-  day1: T.day1[0] + 0.4,
-  day2: T.day2[0] + 0.4,
-  day3: T.day3[0] + 0.4,
-  space: T.space[0] + 0.5,
-} as const;
