@@ -7,11 +7,7 @@ A boat sails through three islands, one per festival day, then leaves the water 
 `package.json` has exactly `next`, `react` and `react-dom` as dependencies. Animation is CSS transitions and
 keyframes plus one shared `requestAnimationFrame` loop; the ocean is a fragment shader on the browser's own WebGL API.
 
-```bash
-npm install
-npm run dev      # http://localhost:3000
-npm run build && npm start
-```
+Deployed Link : [Avinya](https://avinya2027.vercel.app)
 
 ## How the voyage works
 
